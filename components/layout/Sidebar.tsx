@@ -27,7 +27,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 
 const menuItems = [
-  { name: 'Dashboard', path: '/', icon: LayoutDashboard },
+  { name: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
   { name: 'Anggota', path: '/anggota', icon: Users },
   { name: 'Buku', path: '/buku', icon: BookOpen },
   { name: 'Kategori', path: '/kategori', icon: Tags },
