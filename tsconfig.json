@@ -29,6 +29,6 @@
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts",
     "**/*.mts"
-  ],
+, "middleware.ts.bak", "app/dashboard/DashboardClients.tsx", "next.config.ts"  ],
   "exclude": ["node_modules"]
 }

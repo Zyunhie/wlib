@@ -1,0 +1,150 @@
+import { createServerClient } from '@supabase/ssr'
+import { NextResponse, type NextRequest } from 'next/server'
+
+export async function middleware(request: NextRequest) {
+  let response = NextResponse.next()
+
+  const supabase = createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    {
+      cookies: {
+        get(name: string) {
+          return request.cookies.get(name)?.value
+        },
+        set(name: string, value: string, options: any) {
+          request.cookies.set({
+            name,
+            value,
+            ...options,
+          })
+          response = NextResponse.next({
+            request: {
+              headers: request.headers,
+            },
+          })
+          response.cookies.set({
+            name,
+            value,
+            ...options,
+            sameSite: 'lax',
+            path: '/',
+          })
+        },
+        remove(name: string, options: any) {
+          request.cookies.set({
+            name,
+            value: '',
+            ...options,
+          })
+          response = NextResponse.next({
+            request: {
+              headers: request.headers,
+            },
+          })
+          response.cookies.set({
+            name,
+            value: '',
+            ...options,
+            sameSite: 'lax',
+            path: '/',
+            maxAge: 0,
+          })
+        },
+      },
+    }
+  )
+
+  // Refresh session
+  const { data: { session } } = await supabase.auth.getSession()
+
+  // Public paths (bisa diakses tanpa login)
+  const publicPaths = [
+    '/',                     // Home page
+    '/login',                // Login page
+    '/register',             // Register page
+    '/forgot-password',      // Forgot password
+    '/reset-password',       // Reset password
+    '/auth/callback',        // Auth callback
+    '/api/auth/callback',    // Auth callback API
+  ]
+
+  // Protected paths (harus login untuk akses)
+  const protectedPaths = [
+    '/dashboard',
+    '/anggota',
+    '/buku',
+    '/kategori',
+    '/peminjaman',
+    '/pengembalian',
+    '/denda',
+    '/log-aktivitas',
+    '/pengaturan',
+    '/kartu-anggota',
+    '/petugas',
+  ]
+
+  const currentPath = request.nextUrl.pathname
+  const isPublicPath = publicPaths.includes(currentPath)
+  const isProtectedPath = protectedPaths.some(path => currentPath.startsWith(path))
+
+  console.log('🔍 Middleware check:', {
+    path: currentPath,
+    hasSession: !!session,
+    isPublicPath,
+    isProtectedPath,
+  })
+
+  // RULE 1: Jika user TIDAK punya session dan mencoba akses protected path → redirect ke login
+  if (!session && isProtectedPath) {
+    console.log('➡️ Redirecting to login (no session for protected path)')
+    const redirectUrl = new URL('/login', request.url)
+    redirectUrl.searchParams.set('redirect', currentPath)
+    return NextResponse.redirect(redirectUrl)
+  }
+
+  // RULE 2: Jika user SUDAH login dan mencoba akses login/register page → redirect ke dashboard
+  if (session && (currentPath === '/login' || currentPath === '/register' || currentPath === '/')) {
+    console.log('➡️ Redirecting to dashboard (already logged in)')
+    
+    // Cek redirect parameter
+    const redirectParam = request.nextUrl.searchParams.get('redirect')
+    if (redirectParam && redirectParam.startsWith('/')) {
+      return NextResponse.redirect(new URL(redirectParam, request.url))
+    }
+    
+    return NextResponse.redirect(new URL('/dashboard', request.url))
+  }
+
+  // RULE 3: Special handling for home page - always allow
+  if (currentPath === '/') {
+    return response
+  }
+
+  // RULE 4: Untuk forgot-password & reset-password, selalu allow (public)
+  if (currentPath === '/forgot-password' || currentPath === '/reset-password') {
+    return response
+  }
+
+  // RULE 5: Auth callback - special handling
+  if (currentPath === '/auth/callback' || currentPath === '/api/auth/callback') {
+    return response
+  }
+
+  return response
+}
+
+export const config = {
+  matcher: [
+    /*
+     * Match all request paths except:
+     * - _next/static (static files)
+     * - _next/image (image optimization files)
+     * - favicon.ico (favicon file)
+     * - public folder
+     * - api routes (except auth callback)
+     */
+    '/((?!_next/static|_next/image|favicon.ico|public).*)',
+    '/api/auth/callback', // Include auth callback
+  ],
+}
